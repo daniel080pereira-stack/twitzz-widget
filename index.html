@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<title>Widget Mapas Twitzz</title>
+<meta name="claude:search" content="Widget transparente para lives de Fortnite que roda os mapas do criador Twitzz, com imagem, nome e código de cada mapa. Serve como fonte de navegador no OBS ou fonte Link no TikTok LIVE Studio. Parecido com um overlay ou banner de stream.">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  /* Widget para OBS (Browser Source). Fundo transparente.
+     Tamanho recomendado da fonte no OBS: 800 x 240 (o widget adapta-se à largura).
+     Opções no fim do endereço, por exemplo:  widget-mapas-twitzz.html?tempo=10&mapas=1v1,boxfight,zonewars
+       tempo  = segundos por mapa (por defeito 12)
+       mapas  = só estes mapas, pela ordem indicada (ids na lista MAPAS abaixo)
+       ordem  = aleatoria  para baralhar
+       cor    = roxo | azul | verde | vermelho  */
+  :root { --c1:#7b2ff7; --c2:#2b0a63; --acc:#ffe600; --acc2:#00e5ff; }
+  html, body { margin:0; padding:0; background:transparent; overflow:hidden; }
+  body { width:100vw; height:100vh; font-family:'Rubik', Arial, sans-serif; }
+  #palco { position:absolute; left:0; top:0; width:800px; height:240px; transform-origin:0 0; }
+
+  .cartao {
+    position:absolute; inset:12px 12px 12px 12px; border-radius:22px; overflow:hidden;
+    background:linear-gradient(115deg, var(--c1) 0%, var(--c2) 70%);
+    box-shadow:0 10px 30px rgba(0,0,0,.45), inset 0 0 0 3px rgba(255,255,255,.12);
+    display:flex; align-items:stretch;
+    opacity:0; transform:translateX(-40px) skewX(-4deg);
+    transition:opacity .5s ease, transform .6s cubic-bezier(.2,.9,.25,1.2);
+  }
+  .cartao.ativo { opacity:1; transform:translateX(0) skewX(-4deg); }
+  .cartao.sair  { opacity:0; transform:translateX(40px) skewX(-4deg); }
+
+  .imagem { position:relative; width:330px; flex:none; overflow:hidden; }
+  .imagem img { width:100%; height:100%; object-fit:cover; transform:skewX(4deg) scale(1.12); }
+  .imagem .alt { display:none; }
+  .imagem.sem { background:linear-gradient(135deg,#ffe600,#ff7a00); }
+  .imagem.sem .alt { display:flex; position:absolute; inset:0; align-items:center; justify-content:center; text-align:center; padding:20px;
+    font-family:'Lilita One','Arial Black',sans-serif; font-size:34px; color:#1a0640; transform:skewX(4deg); }
+  .imagem::after { content:""; position:absolute; inset:0;
+    background:linear-gradient(90deg, rgba(0,0,0,0) 55%, var(--c1) 100%); }
+
+  .info { flex:1; padding:18px 26px 16px 18px; display:flex; flex-direction:column; justify-content:center;
+    transform:skewX(4deg); color:#fff; min-width:0; }
+  .etiqueta { display:inline-flex; align-items:center; gap:8px; align-self:flex-start;
+    background:var(--acc); color:#1a0640; font-weight:800; font-size:15px; letter-spacing:1px;
+    padding:4px 12px; border-radius:8px; text-transform:uppercase; }
+  .etiqueta .ponto { width:9px; height:9px; border-radius:50%; background:#e0005a; animation:piscar 1s infinite; }
+  .nome { font-family:'Lilita One', 'Arial Black', sans-serif; font-size:40px; line-height:1.05; margin:8px 0 6px;
+    text-shadow:0 3px 0 rgba(0,0,0,.35); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .codigo-linha { display:flex; align-items:center; gap:12px; }
+  .codigo-titulo { font-size:14px; font-weight:800; color:var(--acc2); letter-spacing:1px; text-transform:uppercase; }
+  .codigo { font-family:'Lilita One', 'Arial Black', sans-serif; font-size:38px; color:var(--acc);
+    letter-spacing:2px; text-shadow:0 3px 0 rgba(0,0,0,.4); }
+  .dica { margin-top:6px; font-size:14px; font-weight:600; opacity:.85; }
+
+  .barra { position:absolute; left:0; bottom:0; height:6px; width:0; background:linear-gradient(90deg,var(--acc),var(--acc2)); }
+  .contador { position:absolute; right:16px; top:12px; transform:skewX(4deg);
+    font-size:13px; font-weight:800; color:rgba(255,255,255,.75); }
+
+  @keyframes piscar { 50% { opacity:.25; } }
+</style>
+</head>
+<body>
+<div id="palco"></div>
+
+<script>
+const MAPAS = [
+  { id:'1v1',          nome:'1V1',                  codigo:'6254-5807-9370', img:'wGZdOBWbXQRfMaPdaO' },
+  { id:'boxfight',     nome:'BOX FIGHT',            codigo:'1940-7962-4663', img:'OjoiaFImcxvKAycnFj' },
+  { id:'zonewars',     nome:'ZONE WARS',            codigo:'9202-0414-5034', img:'YIQiPUwJjBoqAYfBTo' },
+  { id:'zonewarsduos', nome:'ZONE WARS [DUOS]',     codigo:'2544-4545-4303', img:'ioFLKIEinOjSPtMfpA' },
+  { id:'gungame',      nome:'GUN GAME',             codigo:'1831-5971-0902', img:'BPEMPzcZidUuoMkSeh' },
+  { id:'editwars',     nome:'EDIT WARS',            codigo:'3870-5786-1330', img:'lPiozlKmJteNqSjnoG' },
+  { id:'snipers',      nome:'SNIPERS VS RUNNERS',   codigo:'1145-9818-9484', img:'zYrnBNcuAZdISoKxdo' },
+  { id:'mestredarua',  nome:'MESTRE DA RUA',        codigo:'4925-5462-7745', img:'ALOXaQJlQXOwkhadyX' },
+  { id:'reimanda',     nome:'REI MANDA',            codigo:'9289-2734-5325', img:'SsHsAyqzBiQNhtLXIg' },
+  { id:'escondidas',   nome:'ESCONDIDAS',           codigo:'8468-8951-5457', img:'GGJQLItPHmpnJkwZXE' },
+  { id:'jogodocarro',  nome:'JOGO DO CARRO',        codigo:'4540-3344-2020', img:'bEgjUlcLnTtzuWMnvx' },
+  { id:'colorswitch',  nome:'COLOR SWITCH',         codigo:'0326-9836-7805', img:'HKumuPEJHFxczXLpEC' },
+  { id:'outfits',      nome:'OUTFITS',              codigo:'1764-8005-6911', img:'JaehzQfYsvfsIsCWSR' },
+];
+const CORES = {
+  roxo:['#7b2ff7','#2b0a63'], azul:['#1f6bff','#071d52'],
+  verde:['#16b35a','#063a22'], vermelho:['#e0233c','#4a0612']
+};
+
+const p = new URLSearchParams(location.search);
+const tempo = Math.max(4, parseFloat(p.get('tempo')) || 12) * 1000;
+let lista = MAPAS;
+if (p.get('mapas')) {
+  const ids = p.get('mapas').toLowerCase().split(',').map(s => s.trim());
+  lista = ids.map(id => MAPAS.find(m => m.id === id)).filter(Boolean);
+  if (!lista.length) lista = MAPAS;
+}
+if ((p.get('ordem') || '') === 'aleatoria') lista = [...lista].sort(() => Math.random() - .5);
+const cor = CORES[(p.get('cor') || '').toLowerCase()];
+if (cor) { document.documentElement.style.setProperty('--c1', cor[0]); document.documentElement.style.setProperty('--c2', cor[1]); }
+
+const palco = document.getElementById('palco');
+function ajustar() { palco.style.transform = 'scale(' + (window.innerWidth / 800) + ')'; }
+window.addEventListener('resize', ajustar); ajustar();
+
+// pré-carregar imagens
+lista.forEach(m => { const i = new Image(); i.src = urlImg(m); });
+function urlImg(m) { return m.id + '.jpg'; }
+
+function criarCartao(m, n) {
+  const c = document.createElement('div');
+  c.className = 'cartao';
+  c.innerHTML = `
+    <div class="imagem"><img src="${urlImg(m)}" alt="" referrerpolicy="no-referrer" onerror="this.style.display='none';this.parentNode.classList.add('sem')"><span class="alt">${m.nome}</span></div>
+    <div class="info">
+      <div class="etiqueta"><span class="ponto"></span>Mapa do Twitzz</div>
+      <div class="nome">${m.nome}</div>
+      <div class="codigo-linha"><span class="codigo-titulo">Código</span><span class="codigo">${m.codigo}</span></div>
+      <div class="dica">Fortnite ▸ Descobrir ▸ Pesquisar o código</div>
+    </div>
+    <div class="contador">${n + 1}/${lista.length}</div>
+    <div class="barra"></div>`;
+  return c;
+}
+
+let indice = 0, atual = null;
+function mostrar() {
+  const m = lista[indice];
+  const novo = criarCartao(m, indice);
+  palco.appendChild(novo);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    novo.classList.add('ativo');
+    const barra = novo.querySelector('.barra');
+    barra.style.transition = 'width ' + (tempo / 1000) + 's linear';
+    barra.style.width = '100%';
+  }));
+  if (atual) {
+    const velho = atual;
+    velho.classList.remove('ativo'); velho.classList.add('sair');
+    setTimeout(() => velho.remove(), 700);
+  }
+  atual = novo;
+  indice = (indice + 1) % lista.length;
+}
+mostrar();
+setInterval(mostrar, tempo);
+</script>
+</body>
+</html>
